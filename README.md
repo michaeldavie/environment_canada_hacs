@@ -269,6 +269,14 @@ template:
 
 ## Actions
 
+### `environment_canada.get_alerts`
+
+Returns the active alerts grouped by category (`warnings`, `watches`, `advisories`, `statements`, `endings`). Each alert carries its `title`, `date`, `alert_colour_level`, `expiry_time`, `url`, and the descriptive fields Environment Canada publishes alongside it.
+
+| Parameter | Description |
+|---|---|
+| `config_entry_id` | The Environment Canada service to retrieve alerts from |
+
 ### `environment_canada.get_forecasts`
 
 Returns the raw Environment Canada forecast data (both `daily_forecast` and `hourly_forecast`).
@@ -276,6 +284,18 @@ Returns the raw Environment Canada forecast data (both `daily_forecast` and `hou
 | Parameter | Description |
 |---|---|
 | `entity_id` | The weather entity to get the forecast for |
+
+### `environment_canada.get_precipitation_forecast`
+
+Returns the precipitation forecast as a short-interval `nowcast` series (from the rain radar) and an `hourly` series of accumulated amounts.
+
+| Parameter | Description |
+|---|---|
+| `config_entry_id` | The Environment Canada service to retrieve the forecast from |
+| `precip_type` | `auto` (default), `rain`, or `snow` |
+| `past_minutes` | How far back the nowcast series reaches (0–180) |
+| `future_minutes` | How far ahead the nowcast series reaches (0–72) |
+| `hourly_hours` | Length of the hourly series (0–48; zero disables it) |
 
 ### `environment_canada.set_radar_type`
 
