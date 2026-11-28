@@ -2,5 +2,5 @@ pytest
 pytest-asyncio
 pytest-homeassistant-custom-component
 syrupy
-env-canada>=0.20.3
+env-canada>=0.20.8
 PyTurboJPEG

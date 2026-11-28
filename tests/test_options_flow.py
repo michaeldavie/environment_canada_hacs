@@ -3,6 +3,8 @@
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from custom_components.environment_canada.const import (
     CONF_RADAR_COLORS,
     CONF_RADAR_DURATION,
@@ -58,17 +60,69 @@ def _section_defaults(data_schema, section_key: str) -> dict[str, Any]:
     raise KeyError(section_key)
 
 
-async def test_options_flow_shows_defaults(
+async def test_options_flow_first_step_asks_for_radar_type(
     hass: HomeAssistant, ec_data: dict[str, Any]
 ) -> None:
-    """Test options flow renders with library defaults when no options are set."""
+    """Test the first options step asks only for the radar type."""
     config_entry = await init_integration(hass, ec_data)
 
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
+    assert result["last_step"] is False
+    assert {str(k) for k in result["data_schema"].schema} == {CONF_RADAR_LAYER}
 
+
+@pytest.mark.parametrize(
+    ("layer", "expected_radar", "expected_time", "expected_image"),
+    [
+        pytest.param(
+            "rain",
+            {CONF_RADAR_COLORS, CONF_RADAR_OPACITY, CONF_RADAR_LEGEND},
+            {CONF_RADAR_DURATION, CONF_RADAR_FUTURE_MINUTES, CONF_RADAR_TIMESTAMP},
+            {CONF_RADAR_INTERPOLATION, CONF_RADAR_FPS, CONF_RADAR_WEBP},
+            id="rain",
+        ),
+        pytest.param(
+            "snow",
+            {CONF_RADAR_COLORS, CONF_RADAR_OPACITY, CONF_RADAR_LEGEND},
+            {CONF_RADAR_DURATION, CONF_RADAR_FUTURE_MINUTES, CONF_RADAR_TIMESTAMP},
+            {CONF_RADAR_INTERPOLATION, CONF_RADAR_FPS, CONF_RADAR_WEBP},
+            id="snow",
+        ),
+        pytest.param(
+            "precip_type",
+            {CONF_RADAR_OPACITY, CONF_RADAR_LEGEND},
+            {CONF_RADAR_DURATION, CONF_RADAR_TIMESTAMP},
+            {CONF_RADAR_FPS, CONF_RADAR_WEBP},
+            id="precip_type",
+        ),
+    ],
+)
+async def test_options_flow_radar_step_fields(
+    hass: HomeAssistant,
+    ec_data: dict[str, Any],
+    layer: str,
+    expected_radar: set[str],
+    expected_time: set[str],
+    expected_image: set[str],
+) -> None:
+    """Test the second step offers only the options that apply to the layer.
+
+    precip_type has no colour scale choice, no nowcast layer for future
+    minutes, and can't be interpolated, so those fields are not offered.
+    """
+    config_entry = await init_integration(hass, ec_data)
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_RADAR_LAYER: layer}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "radar"
+    assert result["last_step"] is True
     data_schema = result["data_schema"]
     assert {str(k) for k in data_schema.schema} == {
         SECTION_MAP,
@@ -77,60 +131,58 @@ async def test_options_flow_shows_defaults(
         SECTION_IMAGE,
     }
     assert _section_field_names(data_schema, SECTION_MAP) == {CONF_RADAR_RADIUS}
-    assert _section_field_names(data_schema, SECTION_RADAR) == {
-        CONF_RADAR_LAYER,
-        CONF_RADAR_COLORS,
-        CONF_RADAR_OPACITY,
-        CONF_RADAR_LEGEND,
-    }
-    assert _section_field_names(data_schema, SECTION_TIME) == {
-        CONF_RADAR_DURATION,
-        CONF_RADAR_FUTURE_MINUTES,
-        CONF_RADAR_TIMESTAMP,
-    }
-    assert _section_field_names(data_schema, SECTION_IMAGE) == {
-        CONF_RADAR_INTERPOLATION,
-        CONF_RADAR_FPS,
-        CONF_RADAR_WEBP,
-    }
+    assert _section_field_names(data_schema, SECTION_RADAR) == expected_radar
+    assert _section_field_names(data_schema, SECTION_TIME) == expected_time
+    assert _section_field_names(data_schema, SECTION_IMAGE) == expected_image
+
+
+async def _submit_options(
+    hass: HomeAssistant, entry_id: str, layer: str, sections: dict[str, Any]
+) -> None:
+    """Run both options steps with setup patched out, and check they saved."""
+    result = await hass.config_entries.options.async_init(entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_RADAR_LAYER: layer}
+    )
+    with patch(
+        "custom_components.environment_canada.async_setup_entry", return_value=True
+    ):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], sections
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_options_flow_saves_options(
     hass: HomeAssistant, ec_data: dict[str, Any]
 ) -> None:
-    """Test that submitting options saves them, flattened, to config_entry.options."""
+    """Test that submitting both steps saves the options, flattened."""
     config_entry = await init_integration(hass, ec_data)
 
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    await _submit_options(
+        hass,
+        config_entry.entry_id,
+        "rain",
+        {
+            SECTION_MAP: {CONF_RADAR_RADIUS: 100},
+            SECTION_RADAR: {
+                CONF_RADAR_COLORS: "8",
+                CONF_RADAR_OPACITY: 30,
+                CONF_RADAR_LEGEND: False,
+            },
+            SECTION_TIME: {
+                CONF_RADAR_DURATION: 30,
+                CONF_RADAR_FUTURE_MINUTES: 15,
+                CONF_RADAR_TIMESTAMP: False,
+            },
+            SECTION_IMAGE: {
+                CONF_RADAR_INTERPOLATION: True,
+                CONF_RADAR_FPS: 10,
+                CONF_RADAR_WEBP: True,
+            },
+        },
+    )
 
-    submitted = {
-        SECTION_MAP: {CONF_RADAR_RADIUS: 100},
-        SECTION_RADAR: {
-            CONF_RADAR_LAYER: "rain",
-            CONF_RADAR_COLORS: "8",
-            CONF_RADAR_OPACITY: 30,
-            CONF_RADAR_LEGEND: False,
-        },
-        SECTION_TIME: {
-            CONF_RADAR_DURATION: 30,
-            CONF_RADAR_FUTURE_MINUTES: 15,
-            CONF_RADAR_TIMESTAMP: False,
-        },
-        SECTION_IMAGE: {
-            CONF_RADAR_INTERPOLATION: True,
-            CONF_RADAR_FPS: 10,
-            CONF_RADAR_WEBP: True,
-        },
-    }
-    with patch(
-        "custom_components.environment_canada.async_setup_entry", return_value=True
-    ):
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], submitted
-        )
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
     assert config_entry.options == {
         CONF_RADAR_RADIUS: 100,
         CONF_RADAR_LAYER: "rain",
@@ -146,10 +198,49 @@ async def test_options_flow_saves_options(
     }
 
 
+async def test_options_flow_switch_to_precip_type_drops_unsupported_options(
+    hass: HomeAssistant, ec_data: dict[str, Any]
+) -> None:
+    """Test switching to precip_type removes options saved for rain/snow."""
+    config_entry = await init_integration(
+        hass,
+        ec_data,
+        options={
+            CONF_RADAR_LAYER: "rain",
+            CONF_RADAR_COLORS: "8",
+            CONF_RADAR_FUTURE_MINUTES: 30,
+            CONF_RADAR_INTERPOLATION: True,
+        },
+    )
+
+    await _submit_options(
+        hass,
+        config_entry.entry_id,
+        "precip_type",
+        {
+            SECTION_MAP: {CONF_RADAR_RADIUS: 100},
+            SECTION_RADAR: {CONF_RADAR_OPACITY: 30, CONF_RADAR_LEGEND: True},
+            SECTION_TIME: {CONF_RADAR_DURATION: 30, CONF_RADAR_TIMESTAMP: False},
+            SECTION_IMAGE: {CONF_RADAR_FPS: 10, CONF_RADAR_WEBP: True},
+        },
+    )
+
+    assert config_entry.options == {
+        CONF_RADAR_RADIUS: 100,
+        CONF_RADAR_LAYER: "precip_type",
+        CONF_RADAR_OPACITY: 30,
+        CONF_RADAR_LEGEND: True,
+        CONF_RADAR_DURATION: 30,
+        CONF_RADAR_TIMESTAMP: False,
+        CONF_RADAR_FPS: 10,
+        CONF_RADAR_WEBP: True,
+    }
+
+
 async def test_options_flow_uses_existing_options_as_defaults(
     hass: HomeAssistant, ec_data: dict[str, Any]
 ) -> None:
-    """Test options flow pre-fills with previously saved (flat) option values."""
+    """Test both steps pre-fill with previously saved (flat) option values."""
     saved_options = {
         CONF_RADAR_LAYER: "snow",
         CONF_RADAR_LEGEND: False,
@@ -166,8 +257,12 @@ async def test_options_flow_uses_existing_options_as_defaults(
     config_entry = await init_integration(hass, ec_data, options=saved_options)
 
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
+    layer_key = next(iter(result["data_schema"].schema))
+    assert layer_key.default() == "snow"
 
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_RADAR_LAYER: "snow"}
+    )
     data_schema = result["data_schema"]
     map_defaults = _section_defaults(data_schema, SECTION_MAP)
     radar_defaults = _section_defaults(data_schema, SECTION_RADAR)
@@ -175,7 +270,6 @@ async def test_options_flow_uses_existing_options_as_defaults(
     image_defaults = _section_defaults(data_schema, SECTION_IMAGE)
 
     assert map_defaults[CONF_RADAR_RADIUS] == 300
-    assert radar_defaults[CONF_RADAR_LAYER] == "snow"
     assert radar_defaults[CONF_RADAR_LEGEND] is False
     assert radar_defaults[CONF_RADAR_OPACITY] == 50
     assert radar_defaults[CONF_RADAR_COLORS] == "8"

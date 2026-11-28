@@ -90,7 +90,7 @@ Current conditions, daily forecast, and hourly forecast.
 
 A loop of radar imagery from the last 3 hours. This entity is **disabled by default** — enable it from the entity's settings dialog.
 
-The camera is configurable via **Settings → Devices & Services → Environment Canada → Configure**, grouped into four sections:
+The camera is configurable via **Settings → Devices & Services → Environment Canada → Configure**. Choose the **Radar type** first (`Rain`, `Snow`, or `Precipitation type`; default `Precipitation type`), then select **Next** for the remaining options, grouped into four sections. Options marked *Rain/Snow only* aren't shown for Precipitation type: it shows categories rather than intensity, so it has a single colour scale, can't be smoothed, and has no nowcast data. Switching to Precipitation type clears those options.
 
 **Map**
 
@@ -102,8 +102,7 @@ The camera is configurable via **Settings → Devices & Services → Environment
 
 | Option | Default | Description |
 |---|---|---|
-| Radar type | Precipitation type | `Rain`, `Snow`, or `Precipitation type` |
-| Colour scale | 14 colours | Number of colours in the rain/snow radar scale (no effect on precipitation type) |
+| Colour scale | 14 colours | Number of colours in the radar scale. *Rain/Snow only* |
 | Radar opacity | 65 | Opacity of the radar layer (0–100) |
 | Show legend | On | Toggle the colour legend overlay |
 
@@ -112,14 +111,14 @@ The camera is configurable via **Settings → Devices & Services → Environment
 | Option | Default | Description |
 |---|---|---|
 | Past minutes | 0 (full history) | How far back the radar animation goes, in minutes |
-| Future minutes | 0 | Extend the loop past now with short-term forecast (nowcast) frames, in minutes (max 72, the limit of the available data). Rain/Snow only — no effect on Precipitation type |
+| Future minutes | 0 | Extend the loop past now with short-term forecast (nowcast) frames, in minutes (max 72, the limit of the available data). *Rain/Snow only* |
 | Show timestamp | On | Toggle the timestamp overlay |
 
 **Image** (collapsed by default)
 
 | Option | Default | Description |
 |---|---|---|
-| Smooth radar image | Off | Interpolate the radar overlay instead of leaving it pixelated (uses more bandwidth) |
+| Smooth radar image | Off | Interpolate the radar overlay instead of leaving it pixelated (uses more bandwidth). *Rain/Snow only* |
 | Loop frame rate | 5 fps | Frame rate of the radar animation |
 | Use WebP images | Off | Serve radar images as WebP instead of GIF to reduce bandwidth, at the cost of higher latency |
 
